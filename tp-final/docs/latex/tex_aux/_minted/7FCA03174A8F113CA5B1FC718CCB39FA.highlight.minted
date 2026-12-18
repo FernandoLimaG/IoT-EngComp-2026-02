@@ -1,0 +1,144 @@
+\begin{MintedVerbatim}[commandchars=\\\{\}]
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{n+nn}{json}
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{n+nn}{paho.mqtt.client}\PYG{+w}{ }\PYG{k}{as}\PYG{+w}{ }\PYG{n+nn}{mqtt}
+\PYG{k+kn}{import}\PYG{+w}{ }\PYG{n+nn}{psycopg}
+
+\PYG{k+kn}{from}\PYG{+w}{ }\PYG{n+nn}{secrets}\PYG{+w}{ }\PYG{k+kn}{import} \PYG{n}{DB\PYGZus{}NAME}\PYG{p}{,} \PYG{n}{DB\PYGZus{}USER}\PYG{p}{,} \PYG{n}{DB\PYGZus{}PASSWORD}
+
+\PYG{c+c1}{\PYGZsh{} Configurações MQTT}
+\PYG{n}{BROKER\PYGZus{}MQTT} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}test.mosquitto.org\PYGZdq{}}
+\PYG{n}{BROKER\PYGZus{}PORT} \PYG{o}{=} \PYG{l+m+mi}{1883}
+\PYG{n}{ID\PYGZus{}MQTT} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}estacionamento\PYGZus{}iot\PYGZus{}26\PYGZus{}python\PYGZdq{}}
+
+\PYG{n}{TOPICO\PYGZus{}VAGAS} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}estacionamento\PYGZus{}iot\PYGZus{}26/vagas\PYGZdq{}}
+\PYG{n}{TOPICO\PYGZus{}ALERTAS} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}estacionamento\PYGZus{}iot\PYGZus{}26/alertas\PYGZdq{}}
+
+\PYG{c+c1}{\PYGZsh{} Conexão PostgreSQL}
+\PYG{n}{con} \PYG{o}{=} \PYG{n}{psycopg}\PYG{o}{.}\PYG{n}{connect}\PYG{p}{(}
+    \PYG{n}{host}\PYG{o}{=}\PYG{l+s+s2}{\PYGZdq{}localhost\PYGZdq{}}\PYG{p}{,}
+    \PYG{n}{port}\PYG{o}{=}\PYG{l+m+mi}{5432}\PYG{p}{,}
+    \PYG{n}{dbname}\PYG{o}{=}\PYG{n}{DB\PYGZus{}NAME}\PYG{p}{,}
+    \PYG{n}{user}\PYG{o}{=}\PYG{n}{DB\PYGZus{}USER}\PYG{p}{,}
+    \PYG{n}{password}\PYG{o}{=}\PYG{n}{DB\PYGZus{}PASSWORD}\PYG{p}{,}
+    \PYG{n}{autocommit}\PYG{o}{=}\PYG{k+kc}{True}
+\PYG{p}{)}
+
+\PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}Conectado ao PostgreSQL:\PYGZdq{}}\PYG{p}{,} \PYG{n}{con}\PYG{o}{.}\PYG{n}{info}\PYG{o}{.}\PYG{n}{dbname}\PYG{p}{)}
+
+
+\PYG{c+c1}{\PYGZsh{} Atualização e histórico das vagas}
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{registrar\PYGZus{}vaga}\PYG{p}{(}\PYG{n}{dados}\PYG{p}{):}
+    \PYG{n}{id\PYGZus{}vaga} \PYG{o}{=} \PYG{n}{dados}\PYG{p}{[}\PYG{l+s+s2}{\PYGZdq{}id\PYGZus{}vaga\PYGZdq{}}\PYG{p}{]}
+    \PYG{n}{ocupada} \PYG{o}{=} \PYG{n}{dados}\PYG{p}{[}\PYG{l+s+s2}{\PYGZdq{}ocupada\PYGZdq{}}\PYG{p}{]}
+
+    \PYG{k}{if} \PYG{n+nb}{type}\PYG{p}{(}\PYG{n}{id\PYGZus{}vaga}\PYG{p}{)} \PYG{o+ow}{is} \PYG{o+ow}{not} \PYG{n+nb}{int} \PYG{o+ow}{or} \PYG{n}{id\PYGZus{}vaga} \PYG{o+ow}{not} \PYG{o+ow}{in} \PYG{p}{(}\PYG{l+m+mi}{1}\PYG{p}{,}\PYG{l+m+mi}{2}\PYG{p}{,}\PYG{l+m+mi}{3}\PYG{p}{):}
+        \PYG{k}{raise} \PYG{n+ne}{ValueError}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}Identificador de vaga inválido\PYGZdq{}}\PYG{p}{)}
+
+    \PYG{k}{if} \PYG{o+ow}{not} \PYG{n+nb}{isinstance}\PYG{p}{(}\PYG{n}{ocupada}\PYG{p}{,} \PYG{n+nb}{bool}\PYG{p}{):}
+        \PYG{k}{raise} \PYG{n+ne}{ValueError}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}Estado de ocupação inválido\PYGZdq{}}\PYG{p}{)}
+
+    \PYG{k}{with} \PYG{n}{con}\PYG{o}{.}\PYG{n}{transaction}\PYG{p}{():}
+        \PYG{k}{with} \PYG{n}{con}\PYG{o}{.}\PYG{n}{cursor}\PYG{p}{()} \PYG{k}{as} \PYG{n}{cursor}\PYG{p}{:}
+
+            \PYG{c+c1}{\PYGZsh{} Inserir ou atualizar o estado da vaga}
+            \PYG{n}{cursor}\PYG{o}{.}\PYG{n}{execute}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{l+s+s2}{                INSERT INTO vaga}
+\PYG{l+s+s2}{                    (id\PYGZus{}vaga, ocupada, ultima\PYGZus{}atualizacao)}
+\PYG{l+s+s2}{                VALUES (}\PYG{l+s+si}{\PYGZpc{}s}\PYG{l+s+s2}{, }\PYG{l+s+si}{\PYGZpc{}s}\PYG{l+s+s2}{, CURRENT\PYGZus{}TIMESTAMP)}
+
+\PYG{l+s+s2}{                ON CONFLICT (id\PYGZus{}vaga) DO UPDATE SET}
+\PYG{l+s+s2}{                    ocupada = EXCLUDED.ocupada,}
+\PYG{l+s+s2}{                    ultima\PYGZus{}atualizacao = CURRENT\PYGZus{}TIMESTAMP}
+
+\PYG{l+s+s2}{                WHERE vaga.ocupada IS DISTINCT FROM EXCLUDED.ocupada}
+
+\PYG{l+s+s2}{                RETURNING ultima\PYGZus{}atualizacao;}
+\PYG{l+s+s2}{            \PYGZdq{}\PYGZdq{}\PYGZdq{}}\PYG{p}{,} \PYG{p}{(}\PYG{n}{id\PYGZus{}vaga}\PYG{p}{,} \PYG{n}{ocupada}\PYG{p}{))}
+
+            \PYG{n}{resultado} \PYG{o}{=} \PYG{n}{cursor}\PYG{o}{.}\PYG{n}{fetchone}\PYG{p}{()}
+
+            \PYG{c+c1}{\PYGZsh{} Registrar no histórico somente se houver}
+            \PYG{c+c1}{\PYGZsh{} inserção inicial ou mudança de estado}
+            \PYG{k}{if} \PYG{n}{resultado} \PYG{o+ow}{is} \PYG{o+ow}{not} \PYG{k+kc}{None}\PYG{p}{:}
+                \PYG{n}{cursor}\PYG{o}{.}\PYG{n}{execute}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{l+s+s2}{                    INSERT INTO historico\PYGZus{}vaga}
+\PYG{l+s+s2}{                        (id\PYGZus{}vaga, ocupada, data\PYGZus{}hora)}
+\PYG{l+s+s2}{                    VALUES (}\PYG{l+s+si}{\PYGZpc{}s}\PYG{l+s+s2}{, }\PYG{l+s+si}{\PYGZpc{}s}\PYG{l+s+s2}{, }\PYG{l+s+si}{\PYGZpc{}s}\PYG{l+s+s2}{);}
+\PYG{l+s+s2}{                \PYGZdq{}\PYGZdq{}\PYGZdq{}}\PYG{p}{,} \PYG{p}{(}\PYG{n}{id\PYGZus{}vaga}\PYG{p}{,} \PYG{n}{ocupada}\PYG{p}{,} \PYG{n}{resultado}\PYG{p}{[}\PYG{l+m+mi}{0}\PYG{p}{]))}
+
+    \PYG{k}{if} \PYG{n}{resultado} \PYG{o+ow}{is} \PYG{o+ow}{not} \PYG{k+kc}{None}\PYG{p}{:}
+        \PYG{n}{estado} \PYG{o}{=} \PYG{l+s+s2}{\PYGZdq{}OCUPADA\PYGZdq{}} \PYG{k}{if} \PYG{n}{ocupada} \PYG{k}{else} \PYG{l+s+s2}{\PYGZdq{}LIVRE\PYGZdq{}}
+        \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}Vaga }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{id\PYGZus{}vaga}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{estado}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+
+
+\PYG{c+c1}{\PYGZsh{} Registro de alertas}
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{registrar\PYGZus{}alerta}\PYG{p}{(}\PYG{n}{dados}\PYG{p}{):}
+    \PYG{n}{tipo\PYGZus{}alerta} \PYG{o}{=} \PYG{n}{dados}\PYG{p}{[}\PYG{l+s+s2}{\PYGZdq{}tipo\PYGZus{}alerta\PYGZdq{}}\PYG{p}{]}
+
+    \PYG{k}{if} \PYG{n}{tipo\PYGZus{}alerta} \PYG{o}{!=} \PYG{l+s+s2}{\PYGZdq{}Fumaça detectada\PYGZdq{}}\PYG{p}{:}
+        \PYG{k}{raise} \PYG{n+ne}{ValueError}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}Tipo de alerta inválido\PYGZdq{}}\PYG{p}{)}
+
+    \PYG{k}{with} \PYG{n}{con}\PYG{o}{.}\PYG{n}{transaction}\PYG{p}{():}
+        \PYG{k}{with} \PYG{n}{con}\PYG{o}{.}\PYG{n}{cursor}\PYG{p}{()} \PYG{k}{as} \PYG{n}{cursor}\PYG{p}{:}
+            \PYG{n}{cursor}\PYG{o}{.}\PYG{n}{execute}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}\PYGZdq{}\PYGZdq{}}
+\PYG{l+s+s2}{                INSERT INTO alerta (tipo\PYGZus{}alerta, data\PYGZus{}hora)}
+\PYG{l+s+s2}{                VALUES (}\PYG{l+s+si}{\PYGZpc{}s}\PYG{l+s+s2}{, CURRENT\PYGZus{}TIMESTAMP);}
+\PYG{l+s+s2}{            \PYGZdq{}\PYGZdq{}\PYGZdq{}}\PYG{p}{,} \PYG{p}{(}\PYG{n}{tipo\PYGZus{}alerta}\PYG{p}{,))}
+
+    \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}ALERTA: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{tipo\PYGZus{}alerta}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+
+
+\PYG{c+c1}{\PYGZsh{} Conexão com o broker}
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{on\PYGZus{}connect}\PYG{p}{(}\PYG{n}{client}\PYG{p}{,} \PYG{n}{userdata}\PYG{p}{,} \PYG{n}{flags}\PYG{p}{,} \PYG{n}{reason\PYGZus{}code}\PYG{p}{,} \PYG{n}{properties}\PYG{p}{):}
+    \PYG{k}{if} \PYG{n}{reason\PYGZus{}code} \PYG{o}{==} \PYG{l+m+mi}{0}\PYG{p}{:}
+        \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}Conectado ao broker MQTT\PYGZdq{}}\PYG{p}{)}
+
+        \PYG{n}{client}\PYG{o}{.}\PYG{n}{subscribe}\PYG{p}{(}\PYG{n}{TOPICO\PYGZus{}VAGAS}\PYG{p}{)}
+        \PYG{n}{client}\PYG{o}{.}\PYG{n}{subscribe}\PYG{p}{(}\PYG{n}{TOPICO\PYGZus{}ALERTAS}\PYG{p}{)}
+
+    \PYG{k}{else}\PYG{p}{:}
+        \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}Falha na conexão MQTT: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{reason\PYGZus{}code}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+
+
+\PYG{c+c1}{\PYGZsh{} Recebimento das mensagens}
+\PYG{k}{def}\PYG{+w}{ }\PYG{n+nf}{on\PYGZus{}message}\PYG{p}{(}\PYG{n}{client}\PYG{p}{,} \PYG{n}{userdata}\PYG{p}{,} \PYG{n}{msg}\PYG{p}{):}
+    \PYG{k}{try}\PYG{p}{:}
+        \PYG{n}{dados} \PYG{o}{=} \PYG{n}{json}\PYG{o}{.}\PYG{n}{loads}\PYG{p}{(}\PYG{n}{msg}\PYG{o}{.}\PYG{n}{payload}\PYG{o}{.}\PYG{n}{decode}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}utf\PYGZhy{}8\PYGZdq{}}\PYG{p}{))}
+
+        \PYG{k}{if} \PYG{o+ow}{not} \PYG{n+nb}{isinstance}\PYG{p}{(}\PYG{n}{dados}\PYG{p}{,} \PYG{n+nb}{dict}\PYG{p}{):}
+            \PYG{k}{raise} \PYG{n+ne}{ValueError}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}Formato de mensagem inválido\PYGZdq{}}\PYG{p}{)}
+
+        \PYG{k}{if} \PYG{n}{msg}\PYG{o}{.}\PYG{n}{topic} \PYG{o}{==} \PYG{n}{TOPICO\PYGZus{}VAGAS}\PYG{p}{:}
+            \PYG{n}{registrar\PYGZus{}vaga}\PYG{p}{(}\PYG{n}{dados}\PYG{p}{)}
+
+        \PYG{k}{elif} \PYG{n}{msg}\PYG{o}{.}\PYG{n}{topic} \PYG{o}{==} \PYG{n}{TOPICO\PYGZus{}ALERTAS}\PYG{p}{:}
+            \PYG{n}{registrar\PYGZus{}alerta}\PYG{p}{(}\PYG{n}{dados}\PYG{p}{)}
+
+    \PYG{k}{except} \PYG{p}{(}\PYG{n+ne}{ValueError}\PYG{p}{,} \PYG{n+ne}{KeyError}\PYG{p}{,} \PYG{n+ne}{TypeError}\PYG{p}{)} \PYG{k}{as} \PYG{n}{erro}\PYG{p}{:}
+        \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}Erro na mensagem recebida: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{erro}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+
+    \PYG{k}{except} \PYG{n}{psycopg}\PYG{o}{.}\PYG{n}{Error} \PYG{k}{as} \PYG{n}{erro}\PYG{p}{:}
+        \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+sa}{f}\PYG{l+s+s2}{\PYGZdq{}Erro PostgreSQL: }\PYG{l+s+si}{\PYGZob{}}\PYG{n}{erro}\PYG{l+s+si}{\PYGZcb{}}\PYG{l+s+s2}{\PYGZdq{}}\PYG{p}{)}
+
+
+\PYG{c+c1}{\PYGZsh{} Execução principal}
+\PYG{k}{if} \PYG{n+nv+vm}{\PYGZus{}\PYGZus{}name\PYGZus{}\PYGZus{}} \PYG{o}{==} \PYG{l+s+s2}{\PYGZdq{}\PYGZus{}\PYGZus{}main\PYGZus{}\PYGZus{}\PYGZdq{}}\PYG{p}{:}
+    \PYG{n}{client} \PYG{o}{=} \PYG{n}{mqtt}\PYG{o}{.}\PYG{n}{Client}\PYG{p}{(}
+        \PYG{n}{mqtt}\PYG{o}{.}\PYG{n}{CallbackAPIVersion}\PYG{o}{.}\PYG{n}{VERSION2}\PYG{p}{,}
+        \PYG{n}{client\PYGZus{}id}\PYG{o}{=}\PYG{n}{ID\PYGZus{}MQTT}
+    \PYG{p}{)}
+
+    \PYG{n}{client}\PYG{o}{.}\PYG{n}{on\PYGZus{}connect} \PYG{o}{=} \PYG{n}{on\PYGZus{}connect}
+    \PYG{n}{client}\PYG{o}{.}\PYG{n}{on\PYGZus{}message} \PYG{o}{=} \PYG{n}{on\PYGZus{}message}
+
+    \PYG{k}{try}\PYG{p}{:}
+        \PYG{n}{client}\PYG{o}{.}\PYG{n}{connect}\PYG{p}{(}\PYG{n}{BROKER\PYGZus{}MQTT}\PYG{p}{,} \PYG{n}{BROKER\PYGZus{}PORT}\PYG{p}{,} \PYG{l+m+mi}{60}\PYG{p}{)}
+        \PYG{n}{client}\PYG{o}{.}\PYG{n}{loop\PYGZus{}forever}\PYG{p}{()}
+
+    \PYG{k}{except} \PYG{n+ne}{KeyboardInterrupt}\PYG{p}{:}
+        \PYG{n+nb}{print}\PYG{p}{(}\PYG{l+s+s2}{\PYGZdq{}}\PYG{l+s+se}{\PYGZbs{}n}\PYG{l+s+s2}{Encerrando sistema...\PYGZdq{}}\PYG{p}{)}
+
+    \PYG{k}{finally}\PYG{p}{:}
+        \PYG{n}{client}\PYG{o}{.}\PYG{n}{disconnect}\PYG{p}{()}
+        \PYG{n}{con}\PYG{o}{.}\PYG{n}{close}\PYG{p}{()}
+\end{MintedVerbatim}

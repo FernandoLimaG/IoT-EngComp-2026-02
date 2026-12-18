@@ -1,0 +1,356 @@
+\documentclass[a4paper,12pt,titlepage]{article}
+
+\usepackage{float}
+\usepackage{minted}
+\usepackage{amsmath}
+\usepackage{titlesec}
+\usepackage{graphicx}
+\usepackage[brazilian]{babel}
+\usepackage[colorlinks=true,allcolors=teal]{hyperref}
+
+\setminted{
+    style=default,
+    fontsize=\small,
+    fontfamily=tt,
+    linenos=true,
+    firstnumber=1,
+    stepnumber=1,
+    numbersep=8pt,
+    frame=single,
+    framesep=3mm,
+    framerule=0.4pt,
+    rulecolor=\color{black},
+    bgcolor=gray!5,
+    tabsize=4,
+    autogobble=true,
+    breaklines=true,
+    breakautoindent=true,
+    breakanywhere=false,
+    samepage=false
+}
+
+\graphicspath{ {./../../../../../../../}{./../img/} }
+\newcommand{\sectionbreak}{\clearpage}
+\newcommand{\codedb}{./../../src/db/}
+\newcommand{\codeino}{./../../src/ino/main/}
+
+\title{Trabalho Prático - IoT}
+\author{
+    \includegraphics[scale=0.3]{puc}
+    \\[1.5em]
+    \\Turma IoT PUC Minas Lourdes
+}
+\date{Belo Horizonte\\2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{Banco de Dados}
+
+\subsection{SQL}
+
+\subsubsection{Criar Tabelas}
+
+\inputminted{sql}{\codedb create_db.sql}
+
+\section{MQTT}
+
+\subsection{Servidor}
+
+\begin{itemize}
+    \item test.mosquitto.org
+    \item broker.emqx.io \textit{(backup)}
+    \item Porta: 1883
+\end{itemize}
+
+\subsection{Tópicos}
+
+\begin{itemize}
+    \item estacionamento\_iot\_26/vagas
+    \item estacionamento\_iot\_26/alertas
+\end{itemize}
+
+\subsection{Payload: JSON}
+
+\inputminted{json}{\codedb mqtt_string_format.json}
+
+\clearpage\subsection{Coleta no servidor e Inserção no banco dados}
+
+\inputminted{py}{\codedb db.py}
+
+\section{ESP-32}
+
+\subsection{Código}
+
+\inputminted{arduino}{\codeino main.ino}
+
+\section{Hardware}
+
+\subsection{Sensores}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|l|}
+        \hline
+        \multicolumn{3}{|c|}{\textbf{Sensores}} \\
+        \hline\hline
+        Componente & Quantidade & Local de implementação \\
+        \hline
+        Ultrassônico HC-SR04 & 3 & Vagas 1, 2 e 3 \\
+        \hline
+        Fumaça MH MQ Flying-Fish & 1 & Área do estacionamento \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\subsection{Atuadores}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|l|}
+        \hline
+        \multicolumn{3}{|c|}{\textbf{Atuadores}} \\
+        \hline\hline
+        Componente & Quantidade & Local de implementação \\
+        \hline
+        LED RGB & 3 & Vagas 1, 2 e 3 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\subsection{Conexões ESP-32}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|l|l|}
+        \hline
+        \multicolumn{3}{|c|}{\textbf{ESP32 -- Pinagem}} \\
+        \hline\hline
+        Porta & Componente & Função \\
+        \hline
+        GPIO 5  & HC-SR04 -- Vaga 1 & TRIG \\
+        GPIO 18 & HC-SR04 -- Vaga 1 & ECHO \\
+        GPIO 25 & LED RGB -- Vaga 1 & Vermelho \\
+        GPIO 26 & LED RGB -- Vaga 1 & Verde \\
+        \hline
+        GPIO 23 & HC-SR04 -- Vaga 2 & TRIG \\
+        GPIO 34 & HC-SR04 -- Vaga 2 & ECHO \\
+        GPIO 27 & LED RGB -- Vaga 2 & Vermelho \\
+        GPIO 14 & LED RGB -- Vaga 2 & Verde \\
+        \hline
+        GPIO 22 & HC-SR04 -- Vaga 3 & TRIG \\
+        GPIO 35 & HC-SR04 -- Vaga 3 & ECHO \\
+        GPIO 32 & LED RGB -- Vaga 3 & Vermelho \\
+        GPIO 33 & LED RGB -- Vaga 3 & Verde \\
+        \hline
+        GPIO 36 & Sensor de fumaça & Entrada digital (D0) \\
+        \hline
+        5V & Sensores & Alimentação \\
+        GND & Sensores e atuadores & Referência comum \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\subsection{Outros Componentes}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|}
+        \hline
+        \multicolumn{2}{|c|}{\textbf{Diversos}} \\
+        \hline\hline
+        Nome & Quantidade \\
+        \hline
+        Jumpers & 30 \\
+        \hline
+        Resistores & 6 \\
+        \hline
+        Protoboard & 2 \\
+        \hline
+    \end{tabular}
+\end{table}
+
+\section{Funcionamento do Sistema}
+
+O sistema realiza o monitoramento de três vagas de estacionamento
+por meio de sensores ultrassônicos, utilizando LEDs RGB para
+sinalização visual e um sensor de fumaça para identificação de
+situações de emergência. A comunicação dos dados ocorre via
+protocolo MQTT, através do broker público Mosquitto, permitindo
+seu armazenamento em um banco de dados PostgreSQL.
+
+\subsection{Estado Normal}
+
+Durante o funcionamento normal, os sensores ultrassônicos realizam
+medições periódicas da distância entre o sensor e o objeto presente
+na respectiva vaga.
+
+Cada vaga possui um limite de distância individualmente definido:
+
+\begin{itemize}
+    \item Vaga 1: 14 cm;
+    \item Vaga 2: 20 cm;
+    \item Vaga 3: 14 cm.
+\end{itemize}
+
+Para evitar oscilações indevidas, uma mudança de estado somente
+é confirmada após três leituras válidas consecutivas que indiquem
+o mesmo estado de ocupação.
+
+A sinalização visual ocorre conforme as seguintes condições:
+
+\begin{itemize}
+    \item \textbf{Vaga livre:} LED verde;
+    \item \textbf{Vaga ocupada:} LED vermelho.
+\end{itemize}
+
+O acionamento dos LEDs independe do sucesso da publicação MQTT.
+Os dados de ocupação são publicados na inicialização e quando
+ocorre uma mudança de estado, evitando transmissões redundantes
+e registros desnecessários no banco de dados.
+
+\subsection{Estado de Alerta}
+
+Quando o sensor de fumaça identifica uma situação de emergência,
+o sistema sobrepõe temporariamente a sinalização convencional
+das vagas, fazendo com que os LEDs vermelhos pisquem em
+intervalos de 500 ms.
+
+O intervalo é controlado pela função \texttt{millis()}, evitando
+a introdução de atrasos bloqueantes específicos para o alerta.
+
+Uma mensagem de alerta é publicada no broker MQTT, permitindo
+seu registro no banco de dados. Durante a emergência, os estados
+reais de ocupação das vagas são preservados internamente.
+
+Após o encerramento do alerta, os LEDs retornam à sinalização
+correspondente à ocupação de cada vaga.
+
+\subsection{Estruturas de Dados}
+
+\subsubsection{Estrutura Vaga}
+
+A estrutura \texttt{Vaga} encapsula os atributos necessários
+para identificação, configuração de pinagem, controle de estado
+e sinalização visual de cada vaga.
+
+\begin{itemize}
+    \item \texttt{id}: identificador único da vaga;
+    \item \texttt{trig}: GPIO responsável pelo disparo ultrassônico;
+    \item \texttt{echo}: GPIO responsável pela recepção do eco;
+    \item \texttt{red}: GPIO do canal vermelho do LED RGB;
+    \item \texttt{green}: GPIO do canal verde do LED RGB;
+    \item \texttt{ocupada}: último estado publicado com sucesso;
+    \item \texttt{inicializada}: indica se o estado inicial foi publicado;
+    \item \texttt{estadoCandidato}: estado identificado durante a filtragem;
+    \item \texttt{leiturasConsecutivas}: contador de leituras concordantes;
+    \item \texttt{estadoVisual}: estado de ocupação utilizado na sinalização;
+    \item \texttt{visualInicializado}: indica se o estado visual foi definido.
+\end{itemize}
+
+As três vagas são armazenadas em um arranjo de estruturas,
+inicializado da seguinte maneira:
+
+\begin{verbatim}
+Vaga vagas[NUM_VAGAS] = {
+    {1,  5, 18, 25, 26, false, false, false, 0, false, false},
+    {2, 23, 34, 27, 14, false, false, false, 0, false, false},
+    {3, 22, 35, 32, 33, false, false, false, 0, false, false}
+};
+\end{verbatim}
+
+Os cinco primeiros valores representam, respectivamente, o
+identificador da vaga e seus quatro GPIOs. Os atributos booleanos
+são inicializados como \texttt{false}, enquanto o contador de
+leituras consecutivas é inicializado com zero.
+
+A inicialização é realizada por agregação, respeitando a ordem
+de declaração dos atributos da estrutura, sem a necessidade
+de um construtor explícito.
+
+\subsubsection{Controle de Alertas}
+
+Diferentemente das vagas, o controle de alertas não utiliza
+uma estrutura própria, sendo implementado por meio de
+variáveis globais:
+
+\begin{itemize}
+    \item \texttt{fumacaAtiva}: indica a existência de uma emergência;
+    \item \texttt{alertaEnviado}: evita publicações repetidas de mesma ocorrência;
+    \item \texttt{ledAlertaLigado}: controla a alternância da iluminação vermelha;
+    \item \texttt{ultimoPiscar}: armazena o instante da última alternância dos LEDs.
+\end{itemize}
+
+As variáveis booleanas são inicializadas como \texttt{false},
+enquanto a variável de controle temporal é inicializada com zero.
+Dessa forma, o sistema inicia sem uma situação de alerta registrada.
+
+\subsection{Comunicação e Transmissão de Dados}
+
+As mensagens transmitidas pelo ESP32 utilizam o formato JSON,
+permitindo a representação estruturada dos dados e sua
+interpretação pelo programa Python responsável pela comunicação
+com o banco de dados.
+
+Foram definidos dois tópicos MQTT:
+
+\begin{itemize}
+    \item \verb|estacionamento_iot_26/vagas|
+    \item \verb|estacionamento_iot_26/alertas|
+\end{itemize}
+
+\subsubsection{Mensagens de Ocupação}
+
+As mensagens de ocupação possuem dois atributos: o identificador
+da vaga e seu estado booleano de ocupação.
+
+Exemplo de ocupação da vaga 1:
+
+\begin{verbatim}
+{"id_vaga":1,"ocupada":true}
+\end{verbatim}
+
+Exemplo de desocupação da vaga 1:
+
+\begin{verbatim}
+{"id_vaga":1,"ocupada":false}
+\end{verbatim}
+
+\subsubsection{Mensagens de Alerta}
+
+Ao detectar fumaça, o sistema publica uma mensagem contendo
+o tipo de ocorrência:
+
+\begin{verbatim}
+{"tipo_alerta":"Fumaça detectada"}
+\end{verbatim}
+
+\subsubsection{Recebimento e Armazenamento}
+
+O programa Python permanece inscrito nos dois tópicos MQTT,
+recebendo e interpretando as mensagens JSON publicadas pelo ESP32.
+
+As mensagens são validadas e utilizadas para atualizar o estado
+das vagas, registrar seu histórico de ocupação e armazenar
+as ocorrências de alerta no PostgreSQL.
+
+\subsubsection{Monitor Serial}
+
+O monitor serial, configurado com uma taxa de transmissão de
+115200 baud, permite acompanhar:
+
+\begin{itemize}
+    \item Estabelecimento da conexão Wi-Fi;
+    \item Endereço IP atribuído ao ESP32;
+    \item Estabelecimento da conexão MQTT;
+    \item Mensagens JSON publicadas;
+    \item Falhas de comunicação;
+    \item Medições dos sensores, quando habilitada a depuração.
+\end{itemize}
+
+O monitor serial atua como ferramenta de diagnóstico e
+acompanhamento, não sendo responsável pelo armazenamento
+ou recebimento dos dados destinados ao banco de dados.
+
+\end{document}
