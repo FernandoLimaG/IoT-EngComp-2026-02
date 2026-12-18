@@ -37,9 +37,11 @@ build/
 *.swp
 
 # Latex
+*.latexmkrc
 *.aux
 *.fdb_latexmk
 *.fls
 *.out
 *.synctex.gz
 *.toc
+**/tex_aux/
