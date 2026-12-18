@@ -2,7 +2,7 @@ import json
 import paho.mqtt.client as mqtt
 import psycopg
 
-from secret import DB_NAME, DB_USER, DB_PASSWORD
+from secrets import DB_NAME, DB_USER, DB_PASSWORD
 
 # Configurações MQTT
 BROKER_MQTT = "test.mosquitto.org"
@@ -30,7 +30,7 @@ def registrar_vaga(dados):
     id_vaga = dados["id_vaga"]
     ocupada = dados["ocupada"]
 
-    if id_vaga not in ("A", "B", "C"):
+    if type(id_vaga) is not int or id_vaga not in (1,2,3):
         raise ValueError("Identificador de vaga inválido")
 
     if not isinstance(ocupada, bool):
